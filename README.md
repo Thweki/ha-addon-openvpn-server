@@ -58,7 +58,7 @@ Field summary:
 
 - **Health**: LAN forwarding/NAT, `ip_forward`, CRL validity, port mapping and configuration warnings
 - **Clients**: issue, revoke, see who is online and download `.ovpn` profiles
-- **Maintenance**: rebuild the CRL, restart OpenVPN, download a diagnostics bundle
+- **Maintenance**: rebuild the CRL, restart OpenVPN, preview and save a limited support report
 
 ## Common Deployment Examples
 
@@ -165,5 +165,5 @@ Malformed request files are quarantined instead of stopping the add-on.
 - If `lan_networks` is empty, clients will not automatically receive home LAN routes.
 - `dns`, `lan_networks`, and `extra_routes` accept comma-separated values.
 - Prefer `protocol: udp`. Use TCP only when your network blocks UDP.
-- For troubleshooting see [addon/DOCS.md](addon/DOCS.md), or use the panel's **Download diagnostics**.
+- For troubleshooting see [addon/DOCS.md](addon/DOCS.md), or use the panel's **Review support report**.
 - Change history: [addon/CHANGELOG.md](addon/CHANGELOG.md).

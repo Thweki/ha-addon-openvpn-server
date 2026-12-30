@@ -52,7 +52,7 @@ extra_routes: ""
 
 - **健康**：内网转发/NAT、`ip_forward`、吊销列表有效期、端口映射、配置告警
 - **客户端**：签发、吊销、查看在线状态、下载 `.ovpn`
-- **维护**：重建吊销列表、重启 OpenVPN、下载诊断包
+- **维护**：重建吊销列表、重启 OpenVPN、预览并保存精简诊断报告
 
 ## 客户端证书的两种模式
 
@@ -105,5 +105,12 @@ openvpn-addon client list
 - 如果 `lan_networks` 为空，客户端不会自动获得家庭内网路由。
 - `dns`、`lan_networks`、`extra_routes` 支持逗号分隔的多值。
 - 优先使用 `protocol: udp`；只有网络封锁 UDP 时才用 TCP。
-- 排障见 [addon/DOCS.md](addon/DOCS.md)，或使用面板的「下载诊断包」。
+- 排障见 [addon/DOCS.md](addon/DOCS.md)，或使用面板的「预览并保存精简诊断报告」。
 - 变更历史：[addon/CHANGELOG.md](addon/CHANGELOG.md)。
+
+
+### 分享排障信息前
+
+在维护区点 **Review support report**，展开 **Preview exact JSON** 可以核对即将复制或下载的内容。报告只包含健康检查等级、通用处置建议、协议和开关、吊销列表有效期分组、路由数及客户端计数等。不会附加客户端名称、地址、配置文件、证书或原始日志。请仍先确认这些统计可以公开。工具不会主动上传。
+
+终端也可运行 `openvpn-addon support-report`。独立命令读不到运行中监督进程的状态，相应字段为 `null`。原有 `status` 和管理页面仍展示本机详细信息，不适合作为公开附件。

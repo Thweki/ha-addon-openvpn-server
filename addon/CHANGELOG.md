@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Review and save a limited support report from the maintenance panel or print it with
+  `openvpn-addon support-report`. The diagnostics attachment now excludes raw logs,
+  configuration, client names and network addresses. Review older attachments before sharing.
+- Display health messages, client names and addresses as plain text in the panel.
+
 ## 0.2.2
 
 ### Changed
