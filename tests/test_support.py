@@ -2,6 +2,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from openvpn_addon.main import build_parser
@@ -35,6 +36,11 @@ class SupportTests(unittest.TestCase):
         self.assertEqual(report["runtime"], {"running": False, "has_restarted": True})
         self.assertEqual(len(report["next_steps"]), 2)
         self.assertNotRegex(json.dumps(report), r"private|198\.51|192\.0|/data|1194")
+
+    def test_documented_example_matches_the_current_cli_schema(self):
+        guide = Path(__file__).resolve().parents[1] / "addon" / "SUPPORT.md"
+        sample = guide.read_text(encoding="utf-8").split("```json\n", 1)[1].split("\n```", 1)[0]
+        self.assertEqual(json.loads(sample), support_report(self.status))
 
     def test_unknown_values_cannot_smuggle_strings(self):
         self.status["health"] = {"status": "secret", "checks": [{"name": "crl", "status": ["secret"]}]}

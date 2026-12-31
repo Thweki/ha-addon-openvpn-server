@@ -165,5 +165,5 @@ Malformed request files are quarantined instead of stopping the add-on.
 - If `lan_networks` is empty, clients will not automatically receive home LAN routes.
 - `dns`, `lan_networks`, and `extra_routes` accept comma-separated values.
 - Prefer `protocol: udp`. Use TCP only when your network blocks UDP.
-- For troubleshooting see [addon/DOCS.md](addon/DOCS.md), or use the panel's **Review support report**.
+- For troubleshooting see [addon/DOCS.md](addon/DOCS.md), or use the panel's [Review support report](addon/SUPPORT.md).
 - Change history: [addon/CHANGELOG.md](addon/CHANGELOG.md).

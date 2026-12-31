@@ -1,7 +1,6 @@
 import json
 import tempfile
 import unittest
-from unittest.mock import patch
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -147,9 +146,28 @@ class PanelTests(unittest.TestCase):
         for value in ("private configuration", "vpn.example.com", "192.168.1.6", "log_tail", "server.conf"):
             self.assertNotIn(value, text)
 
+    @staticmethod
+    def support_probes(*responses):
+        from unittest.mock import patch
+
+        return patch("openvpn_addon.webui.collect_status", side_effect=responses)
+
+    def test_each_request_reports_fresh_counts_without_device_names(self):
+        with self.support_probes(
+            {"clients": [{"online": True, "name": "first-device"}]},
+            {"clients": [{"online": False, "name": "second-device"}]},
+        ) as lookup:
+            for expected in (1, 0):
+                status, body, headers = self.request("/api/support")
+                self.assertEqual(status, 200)
+                self.assertEqual(headers.get("Cache-Control"), "no-store")
+                self.assertEqual(json.loads(body)["clients"]["online"], expected)
+                self.assertNotIn("-device", body)
+        self.assertEqual(lookup.call_count, 2)
+
     def test_support_errors_never_echo_local_details(self):
-        with patch("openvpn_addon.webui.collect_status", side_effect=RuntimeError("private path")):
-            for route in ("/api/support", "/api/diagnostics"):
+        for route in ("/api/support", "/api/diagnostics"):
+            with self.subTest(route=route), self.support_probes(RuntimeError("private path")):
                 status, body, _ = self.request(route)
                 self.assertEqual(status, 503)
                 self.assertNotIn("private path", body)

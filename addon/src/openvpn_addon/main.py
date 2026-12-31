@@ -42,8 +42,8 @@ def build_parser() -> argparse.ArgumentParser:
     _command(subparsers, "validate", cmd_validate)
     _command(subparsers, "init", cmd_init)
     _command(subparsers, "run", cmd_run)
-    _command(subparsers, "status", cmd_status)
     _command(subparsers, "support-report", cmd_support_report)
+    _command(subparsers, "status", cmd_status)
 
     client = subparsers.add_parser("client", help="Manage OpenVPN client certificates and exports")
     client_sub = client.add_subparsers(dest="client_command", required=True)
@@ -142,12 +142,6 @@ def cmd_run(_: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_status(_: argparse.Namespace) -> int:
-    config = load_and_validate()
-    print(status_json(config))
-    return 0
-
-
 def cmd_support_report(_: argparse.Namespace) -> int:
     try:
         report = support_report(collect_status(load_and_validate()))
@@ -155,6 +149,12 @@ def cmd_support_report(_: argparse.Namespace) -> int:
         print("Support report unavailable. Check the add-on locally.", file=sys.stderr)
         return 1
     print(json.dumps(report, indent=2))
+    return 0
+
+
+def cmd_status(_: argparse.Namespace) -> int:
+    config = load_and_validate()
+    print(status_json(config))
     return 0
 
 
