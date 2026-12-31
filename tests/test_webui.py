@@ -131,6 +131,47 @@ class PanelTests(unittest.TestCase):
         self.assertIn("OpenVPN add-on diagnostics", body)
         self.assertIn("## status", body)
 
+    def test_review_and_download_share_the_same_limited_schema(self):
+        self.config.server_conf_path.write_text("private configuration and inline key")
+        status, body, headers = self.request("/api/support")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("Cache-Control"), "no-store")
+        report = json.loads(body)
+        self.assertTrue(report["runtime"]["running"])
+        self.assertEqual(report["schema"], 1)
+        status, text, headers = self.request("/api/diagnostics")
+        self.assertEqual(status, 200)
+        self.assertIn("attachment", headers["Content-Disposition"])
+        self.assertEqual(json.loads(text.split("## status\n")[1]), report)
+        for value in ("private configuration", "vpn.example.com", "192.168.1.6", "log_tail", "server.conf"):
+            self.assertNotIn(value, text)
+
+    @staticmethod
+    def support_probes(*responses):
+        from unittest.mock import patch
+
+        return patch("openvpn_addon.webui.collect_status", side_effect=responses)
+
+    def test_each_request_reports_fresh_counts_without_device_names(self):
+        with self.support_probes(
+            {"clients": [{"online": True, "name": "first-device"}]},
+            {"clients": [{"online": False, "name": "second-device"}]},
+        ) as lookup:
+            for expected in (1, 0):
+                status, body, headers = self.request("/api/support")
+                self.assertEqual(status, 200)
+                self.assertEqual(headers.get("Cache-Control"), "no-store")
+                self.assertEqual(json.loads(body)["clients"]["online"], expected)
+                self.assertNotIn("-device", body)
+        self.assertEqual(lookup.call_count, 2)
+
+    def test_support_errors_never_echo_local_details(self):
+        for route in ("/api/support", "/api/diagnostics"):
+            with self.subTest(route=route), self.support_probes(RuntimeError("private path")):
+                status, body, _ = self.request(route)
+                self.assertEqual(status, 503)
+                self.assertNotIn("private path", body)
+
     def test_unknown_path_is_not_found(self):
         status, _, _ = self.request("/api/nope")
         self.assertEqual(404, status)

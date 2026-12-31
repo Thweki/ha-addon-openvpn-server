@@ -19,6 +19,7 @@ from .pki import PkiManager
 from .renderer import effective_push_networks, render_client_config, render_server_config
 from .requests import archive_request, reject_request, scan_client_requests, write_result
 from .status import collect_status, status_json
+from .support import support_report
 from .validator import config_warnings, validate_client_name, validate_config
 from .webui import PanelActions, PanelServer, panel_bind_addresses
 
@@ -41,6 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     _command(subparsers, "validate", cmd_validate)
     _command(subparsers, "init", cmd_init)
     _command(subparsers, "run", cmd_run)
+    _command(subparsers, "support-report", cmd_support_report)
     _command(subparsers, "status", cmd_status)
 
     client = subparsers.add_parser("client", help="Manage OpenVPN client certificates and exports")
@@ -137,6 +139,16 @@ def cmd_run(_: argparse.Namespace) -> int:
             server.stop()
         supervisor.stop()
         remove_network(config)
+    return 0
+
+
+def cmd_support_report(_: argparse.Namespace) -> int:
+    try:
+        report = support_report(collect_status(load_and_validate()))
+    except Exception:  # Never echo configuration values from an exception into a shared report.
+        print("Support report unavailable. Check the add-on locally.", file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=2))
     return 0
 
 

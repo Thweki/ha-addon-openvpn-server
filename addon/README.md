@@ -38,7 +38,7 @@ Then open the add-on and use **Open Web UI** to see health, issue clients and do
 
 - **Health** — LAN forwarding, `ip_forward`, CRL validity, port mapping and configuration warnings.
 - **Clients** — who exists, who is online, the fixed VPN address, one-click issue/revoke and `.ovpn` download.
-- **Maintenance** — rebuild the CRL, restart OpenVPN, download a diagnostics bundle for bug reports.
+- **Maintenance** — rebuild the CRL, restart OpenVPN, preview and save a limited support report.
 
 ## Client Certificates
 

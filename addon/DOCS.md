@@ -29,11 +29,17 @@ Start with **Open Web UI -> Health**. Every check below is reported there togeth
 
 ### The add-on log shows "OpenVPN exited with code ..."
 
-The add-on keeps running and retrying with backoff so the panel stays reachable, and prints the reason it stopped. Check the health panel and the diagnostics bundle.
+The add-on keeps running and retrying with backoff so the panel stays reachable, and prints the reason it stopped. Check the health panel and review the support report.
 
 ## Diagnostics
 
-The panel's **Download diagnostics** produces a text bundle with the status payload, runtime details and the rendered `server.conf`. Attach it to bug reports; it does not contain private keys.
+Choose **Review support report** in Maintenance. Check the suggested actions, then expand **Preview exact JSON**. Download or copy uses that exact snapshot. Nothing is uploaded. Review counts and feature settings before posting them.
+
+The report includes known health check names and levels, general guidance, service flags, the transport, the revocation-list expiry window and aggregate counts. It omits network addresses, client names, paths, raw errors, certificates, configuration files and log lines. New or unknown check details are excluded by default.
+
+- `GET api/support` returns schema version 1 as JSON. The existing `api/diagnostics` endpoint returns a text attachment with the same restricted fields. Old diagnostic files may contain sensitive data. See [sample output and migration notes](SUPPORT.md).
+- `openvpn-addon support-report` prints JSON without contacting the running supervisor. Its runtime flags are null.
+- `openvpn-addon status`, `api/status` and the local management panel retain full details. Avoid sharing those outputs or screenshots.
 
 ## Files and paths
 

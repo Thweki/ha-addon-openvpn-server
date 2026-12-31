@@ -12,6 +12,7 @@ from typing import Any, Callable
 from . import network
 from .config import AddonConfig
 from .status import collect_status
+from .support import support_report
 
 
 MAX_BODY_BYTES = 64 * 1024
@@ -108,8 +109,18 @@ def _build_handler(config: AddonConfig, actions: PanelActions) -> type[BaseHTTPR
             if path == "/api/status":
                 self._send_json(collect_status(config))
                 return
-            if path == "/api/diagnostics":
-                self._send_text(_diagnostics(config, actions))
+            if path in {"/api/diagnostics", "/api/support"}:
+                try:
+                    report = support_report(collect_status(config), actions.runtime_info())
+                except Exception:  # A failing probe may include sensitive paths in its error.
+                    self._send_json({"message": "Support report unavailable. Check the panel locally."},
+                                    HTTPStatus.SERVICE_UNAVAILABLE)
+                    return
+                if path == "/api/support":
+                    self._send_json(report)
+                else:
+                    self._send_text("# OpenVPN add-on diagnostics\n\n## status\n" + json.dumps(report, indent=2),
+                                    filename="openvpn-diagnostics.txt")
                 return
             profile = _match_client_route(path, "/api/clients/", "/profile")
             if profile:
@@ -211,33 +222,6 @@ def _match_client_route(path: str, prefix: str, suffix: str) -> str | None:
     return name
 
 
-def _diagnostics(config: AddonConfig, actions: PanelActions) -> str:
-    import datetime
-
-    lines = [
-        "# OpenVPN add-on diagnostics",
-        f"generated: {datetime.datetime.now(datetime.timezone.utc).isoformat()}",
-        "",
-        "## status",
-        json.dumps(collect_status(config), ensure_ascii=False, indent=2),
-        "",
-        "## runtime",
-        json.dumps(actions.runtime_info(), ensure_ascii=False, indent=2, default=str),
-        "",
-        "## server.conf (paths only)",
-        _redacted_server_conf(config),
-        "",
-    ]
-    return "\n".join(lines)
-
-
-def _redacted_server_conf(config: AddonConfig) -> str:
-    path = config.server_conf_path
-    if not path.exists():
-        return "(not rendered yet)"
-    return path.read_text(encoding="utf-8", errors="replace")
-
-
 PAGE = """<!doctype html>
 <html lang="en">
 <head>
@@ -249,19 +233,33 @@ PAGE = """<!doctype html>
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--fg:#e8e8e8;--card:#1b1f24;--border:#2c3138;--muted:#9aa0a6}}
 *{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:0 0 8px}
-.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));max-width:1100px;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
-table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));max-width:1100px;margin:0 auto}
+.card{min-width:0;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
+table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap;overflow-wrap:normal}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}
 th{color:var(--muted);font-weight:600}
 button{cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--fg);border-radius:8px;padding:5px 10px;font-size:13px}
 button.primary{background:var(--accent);border-color:var(--accent);color:#00131c;font-weight:600}
 input[type=text]{background:transparent;color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:6px 8px;font-size:13px;width:100%}
-.row{display:flex;gap:8px;align-items:center;margin-top:8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
 .badge{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;border:1px solid currentColor}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}.muted{color:var(--muted)}
 ul.health{list-style:none;margin:0;padding:0}ul.health li{padding:4px 0;border-bottom:1px solid var(--border);font-size:13px}
 code{background:rgba(127,127,127,.15);border-radius:4px;padding:1px 4px}
 #toast{position:fixed;left:16px;bottom:16px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 14px;display:none;max-width:60ch}
+#report{padding:22px;background:var(--card);color:var(--fg);width:min(680px,95vw);max-height:90vh;border:1px solid var(--border);border-radius:16px}
+#report::backdrop{background:#0d213b99}
+#report header{display:flex;justify-content:space-between;align-items:center}
+#report h2{margin:0;font-size:19px}
+#report p{margin:12px 0}
+#report ul{padding-left:22px}
+#report li+li{margin-top:6px}
+#report pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:rgba(127,127,127,.1);max-height:26vh;overflow:auto;padding:12px;border-radius:8px}
+#report .totals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.totals>div{border:1px solid var(--border);border-radius:10px;padding:10px;font-size:12px}
+.totals b{display:block;font-size:19px}
+#report summary{font-weight:600;cursor:pointer}
+#copyresult{font-size:12px}
+@media(max-width:480px){#report{padding:15px}.totals>div{padding:7px}.totals b{font-size:16px}}
 </style>
 </head>
 <body>
@@ -278,8 +276,8 @@ code{background:rgba(127,127,127,.15);border-radius:4px;padding:1px 4px}
 
   <div class="card">
     <h2>Clients</h2>
-    <table><thead><tr><th>name</th><th>state</th><th>VPN IP</th><th>online</th><th></th></tr></thead>
-    <tbody id="clients"></tbody></table>
+    <div style="overflow:auto" tabindex="0" aria-label="Client list"><table><thead><tr><th>name</th><th>state</th><th>VPN IP</th><th>online</th><th></th></tr></thead>
+    <tbody id="clients"></tbody></table></div>
     <div class="row">
       <input type="text" id="newclient" placeholder="new client name">
       <button class="primary" id="issue">Issue</button>
@@ -291,13 +289,28 @@ code{background:rgba(127,127,127,.15);border-radius:4px;padding:1px 4px}
     <div class="row">
       <button id="refreshcrl">Rebuild CRL</button>
       <button id="restart">Restart OpenVPN</button>
-      <button id="diag">Download diagnostics</button>
+      <button id="diag">Review support report</button>
       <button id="reload">Refresh page data</button>
     </div>
     <p class="muted" style="margin:10px 0 0">Revoking a client rebuilds the CRL and briefly restarts OpenVPN so the change takes effect immediately.</p>
   </div>
 </div>
-<div id="toast"></div>
+<dialog id="report" aria-labelledby="report-title">
+  <header><h2 id="report-title">Support report</h2><button id="close-report" autofocus>Close</button></header>
+  <p>Only health checks, service settings and counts are included. Client names, addresses, logs and files stay out of the report.</p>
+  <div class="totals">
+    <div>Health<b id="report-health"></b></div>
+    <div>Online / total<b id="report-online"></b></div>
+    <div>Routes<b id="report-routes"></b></div>
+  </div>
+  <h3>What to check</h3>
+  <ul id="advice"></ul>
+  <details id="preview"><summary>Preview exact JSON</summary><pre id="report-data" tabindex="0"></pre></details>
+  <p class="muted">The counts and settings can still describe your network. Review before sharing. Nothing is uploaded.</p>
+  <div class="row"><button class="primary" id="save-report">Download JSON</button><button id="copy-report">Copy JSON</button>
+    <span role="status" id="copyresult"></span></div>
+</dialog>
+<div id="toast" role="status"></div>
 <script>
 const $ = (id) => document.getElementById(id);
 function toast(message, isError){
@@ -316,33 +329,81 @@ async function api(path, options){
   if (!response.ok) throw new Error(payload.message || payload.raw || response.statusText);
   return payload;
 }
+async function reviewReport(){
+  $("diag").disabled = true;
+  try {
+    const report = await api("api/support");
+    $("report-health").textContent = report.health;
+    $("report-online").textContent = report.clients.online + " / " + report.clients.total;
+    $("report-routes").textContent = report.network.pushed_routes;
+    $("advice").replaceChildren();
+    for (const text of report.next_steps.length ? report.next_steps : ["No suggested actions from these checks."]){
+      const item = document.createElement("li");
+      item.textContent = text;
+      $("advice").append(item);
+    }
+    $("report-data").textContent = JSON.stringify(report, null, 2);
+    $("copyresult").textContent = "";
+    $("preview").open = false;
+    $("report").showModal();
+  } finally { $("diag").disabled = false; }
+}
+function downloadReport(){
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([$("report-data").textContent], {type:"application/json"}));
+  link.download = "openvpn-support.json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+function element(tag, text, className){
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
 function badge(status){
   const cls = status === "ok" ? "ok" : status === "warn" ? "warn" : "err";
-  return `<span class="badge ${cls}">${status}</span>`;
+  return element("span", status, "badge " + cls);
 }
 async function load(){
   const status = await api("api/status");
   const s = status.summary;
-  const worst = status.health.status;
-  $("summary").innerHTML =
-    `${badge(worst)} &nbsp; listens on <code>${s.listen_address}</code> · clients connect to <code>${s.public_address}</code>`
-    + ` · protocol <code>${s.protocol}</code>`
-    + ` · LAN access <b>${s.nat_enabled && s.lan_access ? "on" : "off"}</b>`
-    + ` · routes <code>${status.routes.join(", ") || "none"}</code>`
-    + ` · CRL ${status.crl.days_remaining ?? "?"} day(s) left`;
-  $("health").innerHTML = status.health.checks
-    .map((c) => `<li>${badge(c.status)} <b>${c.name}</b><br><span class="muted">${c.detail}</span></li>`).join("");
-  $("clients").innerHTML = status.clients.map((c) => `
-    <tr>
-      <td><code>${c.name}</code></td>
-      <td>${c.status}</td>
-      <td>${c.vpn_address || "—"}</td>
-      <td>${c.online ? "yes" : "no"}</td>
-      <td>
-        <button data-download="${c.name}">.ovpn</button>
-        ${c.status === "valid" ? `<button data-revoke="${c.name}">revoke</button>` : ""}
-      </td>
-    </tr>`).join("") || `<tr><td colspan="5" class="muted">no clients yet</td></tr>`;
+  $("summary").replaceChildren(
+    badge(status.health.status), "  listens on ", element("code", s.listen_address),
+    " · clients connect to ", element("code", s.public_address), " · protocol ", element("code", s.protocol),
+    " · LAN access ", element("b", s.nat_enabled && s.lan_access ? "on" : "off"),
+    " · routes ", element("code", status.routes.join(", ") || "none"),
+    " · CRL " + (status.crl.days_remaining ?? "?") + " day(s) left"
+  );
+  $("health").replaceChildren(...status.health.checks.map(c => {
+    const li = element("li");
+    li.append(badge(c.status), " ", element("b", c.name), element("br"), element("span", c.detail, "muted"));
+    return li;
+  }));
+  const rows = status.clients.map(c => {
+    const row = element("tr"), name = element("td"), actions = element("td");
+    name.append(element("code", c.name));
+    const download = element("button", ".ovpn");
+    download.dataset.download = c.name;
+    actions.append(download);
+    if (c.status === "valid"){
+      const revoke = element("button", "revoke");
+      revoke.dataset.revoke = c.name;
+      actions.append(" ", revoke);
+    }
+    row.append(name, element("td", c.status), element("td", c.vpn_address || "—"),
+      element("td", c.online ? "yes" : "no"), actions);
+    return row;
+  });
+  if (!rows.length){
+    const row = element("tr"), cell = element("td", "no clients yet", "muted");
+    cell.colSpan = 5;
+    row.append(cell);
+    rows.push(row);
+  }
+  $("clients").replaceChildren(...rows);
 }
 document.addEventListener("click", async (event) => {
   const button = event.target.closest("button");
@@ -366,7 +427,21 @@ document.addEventListener("click", async (event) => {
       const result = await api("api/openvpn/restart", {method:"POST"});
       toast(result.message); load();
     } else if (button.id === "diag"){
-      window.location = "api/diagnostics";
+      await reviewReport();
+    } else if (button.id === "close-report"){
+      $("report").close();
+    } else if (button.id === "save-report"){
+      downloadReport();
+    } else if (button.id === "copy-report"){
+      try {
+        await navigator.clipboard.writeText($("report-data").textContent);
+        $("copyresult").textContent = "Copied";
+      } catch {
+        $("preview").open = true;
+        const selection = window.getSelection();
+        selection.selectAllChildren($("report-data"));
+        $("copyresult").textContent = "Select copy in your browser.";
+      }
     } else if (button.id === "reload"){
       load();
     }
